@@ -173,3 +173,77 @@ test_allow_staging_no_critical if {
 test_allow_dev_no_scan if {
 	allow with input as base_dev
 }
+
+# --- PROD helpers ---
+
+good_release_approval := {
+	"kind": "release-approval",
+	"verified": true,
+	"predicate": {"approver": "Rita Release-Manager", "role": "Release Manager", "ticket": "CHG0012345"},
+}
+
+base_prod := {
+	"stage": "PROD",
+	"expected_tree": "abc123",
+	"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval],
+}
+
+# --- rule 6: PROD requires release-approval ---
+
+test_deny_prod_no_approval if {
+	result := deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan],
+	}
+	"no verified release-approval evidence" in result
+}
+
+test_allow_prod_with_approval if {
+	allow with input as base_prod
+}
+
+# --- rule 7: PROD requires Release Manager role ---
+
+test_deny_prod_wrong_role if {
+	result := deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [
+			good_build_identity,
+			good_unit_test,
+			good_security_scan,
+			{
+				"kind": "release-approval",
+				"verified": true,
+				"predicate": {"approver": "Dev Dan", "role": "Developer", "ticket": "CHG0012345"},
+			},
+		],
+	}
+	some r in result
+	startswith(r, "no release-approval by a Release Manager")
+}
+
+test_allow_prod_correct_role if {
+	allow with input as base_prod
+}
+
+# --- wrong-role approval does not block a later correct one ---
+
+test_allow_prod_correct_role_alongside_wrong if {
+	allow with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [
+			good_build_identity,
+			good_unit_test,
+			good_security_scan,
+			{
+				"kind": "release-approval",
+				"verified": true,
+				"predicate": {"approver": "Dev Dan", "role": "Developer", "ticket": "CHG0099999"},
+			},
+			good_release_approval,
+		],
+	}
+}
